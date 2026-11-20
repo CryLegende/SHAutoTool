@@ -71,12 +71,10 @@ public class SHAutoTool extends JavaPlugin {
 
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
             new AutoToolExpansion(this).register();
-            getLogger().info("PlaceholderAPI hook enabled!");
         } else {
             getLogger().info("PlaceholderAPI not found, placeholder will not be available.");
         }
 
-        getLogger().info("SHAutoTool enabled!");
     }
 
     @Override
@@ -86,7 +84,6 @@ public class SHAutoTool extends JavaPlugin {
         } else {
             saveDisabledPlayersToFile(false);
         }
-        getLogger().info("SHAutoTool disabled!");
     }
 
     /**
@@ -193,11 +190,7 @@ public class SHAutoTool extends JavaPlugin {
         this.disableIfHoldingGoldenAxe = config.getBoolean("options.disable-if-holding-golden-axe", true);
         // --- FIN NOUVEAU ---
 
-        getLogger().info("World mode: " + this.worldMode);
-        getLogger().info("Worlds in list: " + this.worldList.size());
-        getLogger().info(this.blockBlacklist.size() + " block(s) loaded into the blacklist.");
         if (this.disableIfHoldingGoldenAxe) {
-            getLogger().info("WorldEdit compatibility mode (Golden Axe) is ENABLED.");
         }
     }
 
