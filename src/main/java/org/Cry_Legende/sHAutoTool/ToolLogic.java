@@ -101,12 +101,10 @@ public class ToolLogic {
             ItemStack itemInSlot = inventory.getItem(i);
             if (itemInSlot == null || itemInSlot.getType() == Material.AIR) continue;
 
-            // --- MODIFICATION ---
-            // On ignore la hache en or pour éviter les conflits avec WorldEdit.
-            if (itemInSlot.getType() == Material.GOLDEN_AXE) {
+            // On ignore la baguette WorldEdit (options.wand-item) pour éviter les conflits.
+            if (plugin.isWand(itemInSlot.getType())) {
                 continue;
             }
-            // --- FIN DE LA MODIFICATION ---
 
             float speed = block.getDestroySpeed(itemInSlot, true);
 
@@ -127,8 +125,8 @@ public class ToolLogic {
         int currentHeldSlot = inventory.getHeldItemSlot();
 
         if (isWeapon(currentHeldItem)) {
-            // Petite exception : si on tient la hache en or, on cherche quand même une meilleure arme.
-            if (currentHeldItem.getType() != Material.GOLDEN_AXE) {
+            // Petite exception : si on tient la baguette WorldEdit, on cherche quand même une meilleure arme.
+            if (!plugin.isWand(currentHeldItem.getType())) {
                 return;
             }
         }
@@ -140,12 +138,10 @@ public class ToolLogic {
             ItemStack itemInSlot = inventory.getItem(i);
             if (itemInSlot == null || itemInSlot.getType() == Material.AIR) continue;
 
-            // --- MODIFICATION ---
-            // On ignore aussi la hache en or lors de la recherche d'une arme.
-            if (itemInSlot.getType() == Material.GOLDEN_AXE) {
+            // On ignore aussi la baguette WorldEdit lors de la recherche d'une arme.
+            if (plugin.isWand(itemInSlot.getType())) {
                 continue;
             }
-            // --- FIN DE LA MODIFICATION ---
 
             float currentDamageScore = 0f;
             boolean isCurrentSlotWeapon = false;

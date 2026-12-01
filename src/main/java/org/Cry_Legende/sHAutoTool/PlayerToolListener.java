@@ -1,7 +1,6 @@
 package org.Cry_Legende.sHAutoTool;
 
 import org.bukkit.GameMode;
-import org.bukkit.Material;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -25,13 +24,11 @@ public class PlayerToolListener implements Listener {
     public void onPlayerInteract(PlayerInteractEvent event) {
         Player player = event.getPlayer();
 
-        // --- NOUVEAU : Vérification de la hache en or (WorldEdit Wand) ---
-        // Si l'option est activée et que le joueur tient une hache en or, on ne fait rien.
+        // Si l'option est activée et que le joueur tient la baguette WorldEdit, on ne fait rien.
         if (plugin.shouldDisableForGoldenAxe() &&
-            player.getInventory().getItemInMainHand().getType() == Material.GOLDEN_AXE) {
+            plugin.isWand(player.getInventory().getItemInMainHand().getType())) {
             return;
         }
-        // --- FIN NOUVEAU ---
 
         // Optimisations: Sortir tôt si possible
         if (plugin.isPlayerDisabled(player) ||
@@ -56,13 +53,11 @@ public class PlayerToolListener implements Listener {
             return;
         }
 
-        // --- NOUVEAU : Vérification de la hache en or (WorldEdit Wand) ---
-        // Si l'option est activée et que le joueur tient une hache en or, on ne fait rien.
+        // Si l'option est activée et que le joueur tient la baguette WorldEdit, on ne fait rien.
         if (plugin.shouldDisableForGoldenAxe() &&
-            player.getInventory().getItemInMainHand().getType() == Material.GOLDEN_AXE) {
+            plugin.isWand(player.getInventory().getItemInMainHand().getType())) {
             return;
         }
-        // --- FIN NOUVEAU ---
 
         // Optimisations: Sortir tôt si possible
         if (plugin.isPlayerDisabled(player) ||

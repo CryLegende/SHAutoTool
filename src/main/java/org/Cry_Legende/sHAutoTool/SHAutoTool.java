@@ -36,6 +36,7 @@ public class SHAutoTool extends JavaPlugin {
     private File disabledPlayersFile;
     // Non nul seulement avec SHNetwork : la liste des joueurs désactivés vit alors dans la base partagée
     private NetworkDisabled network;
+    private YamlConfiguration config;
     private YamlConfiguration messages;
 
     // --- Champs pour la configuration ---
@@ -44,15 +45,21 @@ public class SHAutoTool extends JavaPlugin {
     private Set<Material> blockBlacklist = new HashSet<>();
     private String placeholderEnabled;
     private String placeholderDisabled;
-    private boolean disableIfHoldingGoldenAxe; // <--- NOUVEAU CHAMP
+    private boolean disableIfHoldingGoldenAxe;
+    // Objet de la baguette WorldEdit (options.wand-item), jamais choisi par l'AutoTool ; null si le nom est inconnu
+    private Material wandItem = Material.GOLDEN_AXE;
 
     @Override
     public void onEnable() {
-        // Important: sauvegarder les valeurs par défaut AVANT de charger,
-        // pour que les nouvelles clés soient ajoutées au fichier de l'utilisateur.
-        saveDefaultConfig();
-
-        loadConfigValues(getConfig());
+        // Les options nouvelles du jar sont ajoutées au fichier du serveur ; les listes de mondes et de blocs ne
+        // reçoivent jamais les exemples du jar
+        try {
+            config = FichierConfig.charger(this, "config.yml", CONTENT);
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().severe("config.yml unreadable (" + errorText(e) + "), using the jar values. Fix the file then run /shautotool reload.");
+            config = jarFile("config.yml");
+        }
+        loadConfigValues(config);
 
         if (!getDataFolder().exists()) {
             getDataFolder().mkdirs();
@@ -91,18 +98,18 @@ public class SHAutoTool extends JavaPlugin {
      * ne sont chargées qu'ici : sans lui, le plugin se comporte exactement comme avant.
      */
     private void enableNetwork() {
-        if (!getConfig().getBoolean("reseau.actif", true)) return;
+        if (!config.getBoolean("reseau.actif", true)) return;
         if (!Bukkit.getPluginManager().isPluginEnabled("SHNetwork")) return;
         DisabledDatabase db = null;
         try {
             NetworkLink link = ShNetworkLink.open();
             db = new DisabledDatabase(
-                getConfig().getString("reseau.base-de-donnees.url"),
-                getConfig().getString("reseau.base-de-donnees.utilisateur"),
-                getConfig().getString("reseau.base-de-donnees.mot-de-passe"),
-                Math.max(250, getConfig().getInt("reseau.base-de-donnees.delai-ms", 3000)));
+                config.getString("reseau.base-de-donnees.url"),
+                config.getString("reseau.base-de-donnees.utilisateur"),
+                config.getString("reseau.base-de-donnees.mot-de-passe"),
+                Math.max(250, config.getInt("reseau.base-de-donnees.delai-ms", 3000)));
             db.createTable();
-            Duration wait = Duration.ofSeconds(Math.max(1, getConfig().getInt("reseau.attente-max-secondes", 10)));
+            Duration wait = Duration.ofSeconds(Math.max(1, config.getInt("reseau.attente-max-secondes", 10)));
             NetworkDisabled net = new NetworkDisabled(this, disabledPlayers, db, link, wait);
             net.start();
             network = net;
@@ -113,8 +120,15 @@ public class SHAutoTool extends JavaPlugin {
         }
     }
 
+    // Sections de config.yml propres au serveur : jamais complétées par les exemples du jar
+    private static final String[] CONTENT = {"worlds.list", "block-blacklist"};
+
     private YamlConfiguration jarMessages() {
-        try (InputStreamReader reader = new InputStreamReader(Objects.requireNonNull(getResource("messages.yml")), StandardCharsets.UTF_8)) {
+        return jarFile("messages.yml");
+    }
+
+    private YamlConfiguration jarFile(String name) {
+        try (InputStreamReader reader = new InputStreamReader(Objects.requireNonNull(getResource(name)), StandardCharsets.UTF_8)) {
             return YamlConfiguration.loadConfiguration(reader);
         } catch (IOException | RuntimeException e) {
             return new YamlConfiguration();
@@ -122,8 +136,8 @@ public class SHAutoTool extends JavaPlugin {
     }
 
     /**
-     * messages.yml du serveur, complété par les valeurs du jar. S'il n'existe pas, il est créé à partir de la section
-     * 'messages' de config.yml (textes du serveur conservés) ; cette section n'est plus lue ensuite.
+     * messages.yml du serveur, complété par les textes nouveaux du jar. S'il n'existe pas, il est créé à partir de la
+     * section 'messages' de config.yml (textes du serveur conservés) ; cette section n'est plus lue ensuite.
      */
     private YamlConfiguration readMessages(FileConfiguration source) throws IOException, InvalidConfigurationException {
         File file = new File(getDataFolder(), "messages.yml");
@@ -139,16 +153,13 @@ public class SHAutoTool extends JavaPlugin {
             getDataFolder().mkdirs();
             created.save(file);
         }
-        YamlConfiguration loaded = new YamlConfiguration();
-        loaded.load(file);
-        loaded.setDefaults(defaults);
-        return loaded;
+        return FichierConfig.charger(this, "messages.yml");
     }
 
     // Au démarrage : un messages.yml illisible n'est jamais réécrit, les textes du jar servent en attendant
     private void loadMessages() {
         try {
-            messages = readMessages(getConfig());
+            messages = readMessages(config);
         } catch (IOException | InvalidConfigurationException e) {
             getLogger().severe("messages.yml unreadable (" + errorText(e) + "), using the jar texts. Fix the file then run /shautotool reload.");
             messages = new YamlConfiguration();
@@ -164,7 +175,8 @@ public class SHAutoTool extends JavaPlugin {
 
     /** Texte de messages.yml, couleurs appliquées. */
     private String getMessage(String key) {
-        return ChatColor.translateAlternateColorCodes('&', messages.getString(key, key));
+        String text = messages.getString(key);
+        return ChatColor.translateAlternateColorCodes('&', text == null ? key : text);
     }
 
     private void loadConfigValues(FileConfiguration config) {
@@ -175,30 +187,27 @@ public class SHAutoTool extends JavaPlugin {
         this.blockBlacklist.clear();
         List<String> blacklistedMaterials = config.getStringList("block-blacklist");
         for (String matName : blacklistedMaterials) {
-            try {
-                Material material = Material.valueOf(matName.toUpperCase());
+            Material material = NomsJeu.materiau(matName, getLogger(), "config.yml block-blacklist");
+            if (material != null) {
                 this.blockBlacklist.add(material);
-            } catch (IllegalArgumentException e) {
-                getLogger().warning("Invalid material name in block-blacklist: '" + matName + "'");
             }
         }
 
         this.placeholderEnabled = config.getString("placeholders.status_enabled", "&aActivé");
         this.placeholderDisabled = config.getString("placeholders.status_disabled", "&cDésactivé");
 
-        // <--- NOUVEAU : Chargement de l'option pour la hache en or ---
         this.disableIfHoldingGoldenAxe = config.getBoolean("options.disable-if-holding-golden-axe", true);
-        // --- FIN NOUVEAU ---
-
-        if (this.disableIfHoldingGoldenAxe) {
-        }
+        this.wandItem = NomsJeu.materiau(config.getString("options.wand-item"), getLogger(), "config.yml options.wand-item");
     }
 
-    // <--- NOUVEAU : Getter pour l'option ---
     public boolean shouldDisableForGoldenAxe() {
         return disableIfHoldingGoldenAxe;
     }
-    // --- FIN NOUVEAU ---
+
+    /** Vrai si l'objet est la baguette WorldEdit (options.wand-item). */
+    public boolean isWand(Material material) {
+        return material == wandItem;
+    }
 
     public boolean isWorldAllowed(World world) {
         if (worldMode.equals("whitelist")) {
@@ -362,19 +371,12 @@ public class SHAutoTool extends JavaPlugin {
      * 'reseau' demande un redémarrage.
      */
     private void reloadFiles(CommandSender sender) {
-        YamlConfiguration fresh = new YamlConfiguration();
-        File configPath = new File(getDataFolder(), "config.yml");
-        if (!configPath.exists()) saveDefaultConfig();
+        YamlConfiguration fresh;
         try {
-            fresh.load(configPath);
+            fresh = FichierConfig.charger(this, "config.yml", CONTENT);
         } catch (IOException | InvalidConfigurationException e) {
             reloadFailed(sender, "config.yml", e);
             return;
-        }
-        try (InputStreamReader reader = new InputStreamReader(Objects.requireNonNull(getResource("config.yml")), StandardCharsets.UTF_8)) {
-            fresh.setDefaults(YamlConfiguration.loadConfiguration(reader));
-        } catch (IOException | RuntimeException ignored) {
-            // sans les valeurs du jar, celles du code s'appliquent
         }
         YamlConfiguration freshMessages;
         try {
@@ -383,6 +385,7 @@ public class SHAutoTool extends JavaPlugin {
             reloadFailed(sender, "messages.yml", e);
             return;
         }
+        config = fresh;
         messages = freshMessages;
         loadConfigValues(fresh);
         sender.sendMessage(getMessage("reload-done"));

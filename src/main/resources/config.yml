@@ -55,6 +55,9 @@ options:
   # (GOLDEN_AXE) dans sa main principale. Très utile pour la compatibilité
   # avec la 'wand' de WorldEdit.
   disable-if-holding-golden-axe: true
+  # Objet de la baguette WorldEdit (wand-item dans la config de WorldEdit) : l'AutoTool ne le choisit jamais,
+  # et l'option ci-dessus vaut pour cet objet.
+  wand-item: GOLDEN_AXE
 
 # Configurez le texte affiché par le placeholder %shautotool_status%.
 placeholders:
