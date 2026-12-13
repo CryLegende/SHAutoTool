@@ -1,9 +1,5 @@
 package org.Cry_Legende.sHAutoTool;
 
-import org.Cry_Legende.sHAutoTool.network.DisabledDatabase;
-import org.Cry_Legende.sHAutoTool.network.NetworkDisabled;
-import org.Cry_Legende.sHAutoTool.network.NetworkLink;
-import org.Cry_Legende.sHAutoTool.network.ShNetworkLink;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -21,10 +17,8 @@ import org.jetbrains.annotations.NotNull;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.logging.Level;
 
 public class SHAutoTool extends JavaPlugin {
 
@@ -34,8 +28,6 @@ public class SHAutoTool extends JavaPlugin {
     private final Object saveLock = new Object();
     private ToolLogic toolLogic;
     private File disabledPlayersFile;
-    // Non nul seulement avec SHNetwork : la liste des joueurs désactivés vit alors dans la base partagée
-    private NetworkDisabled network;
     private YamlConfiguration config;
     private YamlConfiguration messages;
 
@@ -67,11 +59,7 @@ public class SHAutoTool extends JavaPlugin {
         disabledPlayersFile = new File(getDataFolder(), "disabled_players.txt");
 
         loadMessages();
-        enableNetwork();
-        // Avec le mode réseau, la base fait foi : le fichier local n'est lu que par /shautotool import
-        if (network == null) {
-            loadDisabledPlayersFromFile();
-        }
+        loadDisabledPlayersFromFile();
 
         toolLogic = new ToolLogic(this);
         getServer().getPluginManager().registerEvents(new PlayerToolListener(this, toolLogic), this);
@@ -86,38 +74,7 @@ public class SHAutoTool extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (network != null) {
-            network.stop();
-        } else {
-            saveDisabledPlayersToFile(false);
-        }
-    }
-
-    /**
-     * Passe en mode réseau si SHNetwork est installé et 'reseau.actif' est vrai. Les classes qui touchent à SHNetwork
-     * ne sont chargées qu'ici : sans lui, le plugin se comporte exactement comme avant.
-     */
-    private void enableNetwork() {
-        if (!config.getBoolean("reseau.actif", true)) return;
-        if (!Bukkit.getPluginManager().isPluginEnabled("SHNetwork")) return;
-        DisabledDatabase db = null;
-        try {
-            NetworkLink link = ShNetworkLink.open();
-            db = new DisabledDatabase(
-                config.getString("reseau.base-de-donnees.url"),
-                config.getString("reseau.base-de-donnees.utilisateur"),
-                config.getString("reseau.base-de-donnees.mot-de-passe"),
-                Math.max(250, config.getInt("reseau.base-de-donnees.delai-ms", 3000)));
-            db.createTable();
-            Duration wait = Duration.ofSeconds(Math.max(1, config.getInt("reseau.attente-max-secondes", 10)));
-            NetworkDisabled net = new NetworkDisabled(this, disabledPlayers, db, link, wait);
-            net.start();
-            network = net;
-            getLogger().info("SHNetwork détecté : la liste des joueurs désactivés est partagée entre les serveurs (base partagée).");
-        } catch (Exception | LinkageError e) {
-            if (db != null) db.close();
-            getLogger().log(Level.SEVERE, "SHNetwork présent mais inutilisable, liste des joueurs désactivés locale à ce serveur : " + e);
-        }
+        saveDisabledPlayersToFile(false);
     }
 
     // Sections de config.yml propres au serveur : jamais complétées par les exemples du jar
@@ -287,11 +244,6 @@ public class SHAutoTool extends JavaPlugin {
 
     public void togglePlayer(Player player) {
         UUID playerId = player.getUniqueId();
-        if (network != null) {
-            boolean nowDisabled = network.toggle(playerId);
-            player.sendMessage(getMessage(nowDisabled ? "toggle-disabled" : "toggle-enabled"));
-            return;
-        }
         if (disabledPlayers.contains(playerId)) {
             disabledPlayers.remove(playerId);
             player.sendMessage(getMessage("toggle-enabled"));
@@ -302,24 +254,7 @@ public class SHAutoTool extends JavaPlugin {
         saveDisabledPlayersToFile(true);
     }
 
-    /** /shautotool import : reprend disabled_players.txt dans la base partagée (une fois, sans écraser ce qui y est déjà). */
-    private void importDisabledPlayers(CommandSender sender) {
-        if (network == null) {
-            sender.sendMessage(getMessage("reseau-inactif"));
-            return;
-        }
-        network.importFile(disabledPlayersFile.toPath(), (counts, error) -> {
-            if (error != null) {
-                sender.sendMessage(getMessage("reseau-import-erreur").replace("%erreur%", error));
-            } else {
-                sender.sendMessage(getMessage("reseau-import")
-                    .replace("%ajoutes%", String.valueOf(counts[0]))
-                    .replace("%deja%", String.valueOf(counts[1])));
-            }
-        });
-    }
-
-    private static final List<String> SUBCOMMANDS = List.of("reload", "import");
+    private static final List<String> SUBCOMMANDS = List.of("reload");
 
     private boolean can(CommandSender sender, String sub) {
         return sender.hasPermission("shautotool.admin." + sub);
@@ -355,11 +290,7 @@ public class SHAutoTool extends JavaPlugin {
                 sender.sendMessage(getMessage("no-permission"));
                 return true;
             }
-            if (sub.equals("reload")) {
-                reloadFiles(sender);
-            } else {
-                importDisabledPlayers(sender);
-            }
+            reloadFiles(sender);
             return true;
         }
         return false;
@@ -367,8 +298,7 @@ public class SHAutoTool extends JavaPlugin {
 
     /**
      * /shautotool reload : relit config.yml et messages.yml. Les deux fichiers sont lus à part et vérifiés d'abord :
-     * si l'un est illisible, rien ne change. disabled_players.txt et la base ne sont jamais touchés ; la section
-     * 'reseau' demande un redémarrage.
+     * si l'un est illisible, rien ne change. disabled_players.txt n'est jamais touché.
      */
     private void reloadFiles(CommandSender sender) {
         YamlConfiguration fresh;
